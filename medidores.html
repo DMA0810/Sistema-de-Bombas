@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulador · Banco de medidores de flujo</title>
+<style>
+:root{--bg:#fff;--ink:#0B1F33;--mut:#3F4B5B;--line:#D5DCE6;--card:#F2F5F9;
+--sep:#1F262E;--sep2:#2B3440;--acc:#0369A1;--tint:#E6F2FA;--water:#CFE6F5;--wat2:#7CC4EE;--hi:#D9362B;--pvc:#4A5059}
+*{box-sizing:border-box;min-width:0}
+html{font-size:clamp(14px,1.02vw,21px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.4 Calibri,'Segoe UI',system-ui,sans-serif;min-height:100dvh;display:flex;flex-direction:column}
+header{background:var(--sep);color:#fff;padding:.7rem 1.4rem;display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+header h1{font-size:1.7rem;line-height:1.05;margin:0;font-weight:800}
+header p{margin:0;color:#C5D3DF;font-size:.95rem}
+header .sp{flex:1}
+.prov{background:#FFF4D6;color:#7A4B00;border-bottom:2px solid #F0C36D;padding:.4rem 1.4rem;font-weight:700;font-size:.9rem}
+button{font:inherit;color:inherit;cursor:pointer}
+.ghost{background:transparent;border:2px solid #6b7a8c;color:#fff;border-radius:.5rem;padding:.45rem .9rem;font-weight:700;min-height:44px}
+.bar{display:flex;flex-wrap:wrap;gap:.8rem 2rem;align-items:center;padding:.7rem 1.4rem;border-bottom:2px solid var(--line)}
+.lbl{font-weight:700;font-size:.95rem;color:var(--mut)}
+.qs{display:flex;align-items:center;gap:.8rem;flex:1;min-width:300px}
+.qs output{font-size:1.6rem;font-weight:800;color:var(--hi);white-space:nowrap;font-variant-numeric:tabular-nums}
+.sl{flex:1;display:flex;flex-direction:column}
+input[type=range]{width:100%;accent-color:var(--hi);height:30px;margin:0}
+.ticks{position:relative;height:1.3rem}
+.ticks button{position:absolute;transform:translateX(-50%);border:0;background:none;padding:0 .2rem;font-weight:700;color:var(--mut);font-size:.8rem}
+.tog{border:2px solid var(--line);background:var(--bg);border-radius:.5rem;padding:.45rem .9rem;font-weight:700;min-height:44px}
+.tog[aria-pressed=true]{border-color:var(--hi);color:var(--hi)}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:1.2rem;padding:1rem 1.4rem}
+.left{display:flex;flex-direction:column;gap:.8rem}
+.left svg{width:100%;height:auto;display:block;background:#FBFCFD;border-radius:.6rem;border:2px solid var(--line)}
+.panel{display:flex;flex-direction:column;gap:.75rem}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
+.t{background:var(--card);border-radius:.6rem;padding:.5rem .8rem}
+.t b{display:block;font-size:1.8rem;line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums}
+.t span{font-size:.85rem;color:var(--mut);font-weight:700}
+.t small{display:block;font-size:.8rem;color:var(--mut)}
+.t.v b{color:var(--acc)}.t.o b{color:var(--hi)}
+.box{border:2px solid var(--line);border-radius:.6rem;padding:.6rem .8rem}
+.box h2{font-size:1rem;margin:0 0 .4rem}
+.bars div{display:grid;grid-template-columns:7.5rem 1fr 4.2rem;align-items:center;gap:.5rem;margin:.28rem 0;font-weight:700;font-size:.92rem}
+.bars i{display:block;height:1.1rem;border-radius:.3rem;background:var(--acc);transition:width .25s}
+.bars em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+.f{font-family:'Cambria Math','Times New Roman',serif;font-size:1.15rem;line-height:1.9}
+.note{font-size:.8rem;color:var(--mut);margin:0}
+svg text{font-family:Calibri,'Segoe UI',sans-serif}
+button:focus-visible,input:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}html{font-size:15px}}
+</style>
+</head>
+<body>
+<header><div><h1>Banco de medidores de flujo</h1><p>Venturi · expansión · placa orificio · codo 90° · rotámetro — Práctica N.º 2</p></div><span class="sp"></span>
+<button class="ghost" id="fs">Pantalla completa</button></header>
+<div class="prov" id="prov" hidden>Datos de ejemplo provisionales: se reemplazarán por las mediciones del laboratorio.</div>
+<div class="bar">
+ <div class="qs"><span class="lbl">Caudal</span><div class="sl"><input type="range" id="q" min="0" max="1000" value="1000" aria-label="Caudal"><div class="ticks" id="ticks"></div></div><output id="qo"></output></div>
+ <button class="tog" id="sweep" aria-pressed="false">▶ Barrido automático</button>
+</div>
+<main>
+ <section class="left">
+  <svg id="sch" viewBox="0 30 1300 660" role="img" aria-label="Esquema del banco con flujo animado"></svg>
+  <svg id="man" viewBox="0 0 1300 430" role="img" aria-label="Panel de piezómetros A a I"></svg>
+ </section>
+ <section class="panel">
+  <div class="tiles">
+   <div class="t"><span>Caudal real · V/t</span><b id="tQ"></b><small id="tT"></small></div>
+   <div class="t"><span>Lectura rotámetro</span><b id="tR"></b><small>posición del flotador</small></div>
+   <div class="t v"><span>C<sub>d</sub> Venturi</span><b id="tCv"></b><small id="tDv"></small></div>
+   <div class="t o"><span>C<sub>d</sub> placa orificio</span><b id="tCo"></b><small id="tDo"></small></div>
+  </div>
+  <div class="box"><h2>Pérdidas de energía h<sub>L</sub> (mm de agua)</h2><div class="bars" id="bars"></div></div>
+  <div class="box"><h2>Cómo lo calculamos</h2>
+   <div class="f">Q<sub>teo</sub> = A<sub>2</sub> √[ 2g Δh / (1 − (D<sub>2</sub>/D<sub>1</sub>)<sup>4</sup>) ] &nbsp;·&nbsp; C<sub>d</sub> = Q<sub>real</sub> / Q<sub>teo</sub></div>
+   <div class="f">h<sub>L</sub> = (h<sub>1</sub> − h<sub>2</sub>) + (v<sub>1</sub><sup>2</sup> − v<sub>2</sub><sup>2</sup>)/2g</div>
+   <p class="note">Entre corridas medidas los valores se interpolan linealmente con el caudal.</p></div>
+ </section>
+</main>
+<script>
+const DATA={
+ "_nota": "DATOS DE EJEMPLO GENERADOS CON UN MODELO FÍSICO (NO MEDIDOS). Reemplazar por la tabla real del laboratorio.",
+ "provisional": true,
+ "V_L": 5,
+ "corridas": [
+  {
+   "t": 11.77,
+   "h": {
+    "A": 353,
+    "B": 149,
+    "C": 319,
+    "D": 330,
+    "E": 329,
+    "F": 89,
+    "G": 179,
+    "H": 178,
+    "I": 112
+   },
+   "R": 19.5
+  },
+  {
+   "t": 13.79,
+   "h": {
+    "A": 339,
+    "B": 186,
+    "C": 315,
+    "D": 322,
+    "E": 320,
+    "F": 141,
+    "G": 210,
+    "H": 207,
+    "I": 145
+   },
+   "R": 16.8
+  },
+  {
+   "t": 15.95,
+   "h": {
+    "A": 327,
+    "B": 215,
+    "C": 306,
+    "D": 313,
+    "E": 312,
+    "F": 183,
+    "G": 230,
+    "H": 230,
+    "I": 171
+   },
+   "R": 14.3
+  },
+  {
+   "t": 19.62,
+   "h": {
+    "A": 311,
+    "B": 237,
+    "C": 299,
+    "D": 305,
+    "E": 302,
+    "F": 214,
+    "G": 248,
+    "H": 246,
+    "I": 189
+   },
+   "R": 11.6
+  },
+  {
+   "t": 25.1,
+   "h": {
+    "A": 298,
+    "B": 254,
+    "C": 291,
+    "D": 295,
+    "E": 293,
+    "F": 238,
+    "G": 260,
+    "H": 256,
+    "I": 203
+   },
+   "R": 8.7
+  },
+  {
+   "t": 34.53,
+   "h": {
+    "A": 285,
+    "B": 260,
+    "C": 282,
+    "D": 284,
+    "E": 281,
+    "F": 254,
+    "G": 263,
+    "H": 263,
+    "I": 211
+   },
+   "R": 6.1
+  }
+ ]
+};
+const g=9.81,Ar=d=>Math.PI*d*d/4,D={A:.026,B:.016,C:.026,D:.0519,O:.020};
+const K='ABCDEFGHI'.split('');
+const runs=DATA.corridas.map(c=>({Q:DATA.V_L/1000/c.t,t:c.t,h:c.h,R:c.R})).sort((a,b)=>a.Q-b.Q);
+if(DATA.provisional)document.getElementById('prov').hidden=false;
+const Qmin=runs[0].Q,Qmax=runs[runs.length-1].Q;
+const f=(x,d)=>x.toFixed(d).replace('.',',');
+function state(Q){let i=0;while(i<runs.length-2&&Q>runs[i+1].Q)i++;const a=runs[i],b=runs[i+1],u=(Q-a.Q)/(b.Q-a.Q);
+ const h={};K.forEach(k=>h[k]=a.h[k]+(b.h[k]-a.h[k])*u);const R=a.R+(b.R-a.R)*u,t=DATA.V_L/1000/Q;
+ const m={};K.forEach(k=>m[k]=h[k]/1000);const hv=d=>(Q/Ar(d))**2/2/g;
+ const QtV=Ar(D.B)*Math.sqrt(2*g*(m.A-m.B)/(1-(D.B/D.A)**4)),QtO=Ar(D.O)*Math.sqrt(2*g*(m.E-m.F)/(1-(D.O/D.D)**4));
+ const hL={'Venturi (A–C)':m.A-m.C,'Expansión (C–D)':m.C-m.D+hv(D.C)-hv(D.D),'Orificio (E–G)':m.E-m.G,'Codo 90° (G–H)':m.G-m.H,'Rotámetro (H–I)':m.H-m.I};
+ return{Q,t,h,R,CdV:Q/QtV,CdO:Q/QtO,hL};}
+// ---------- esquema ----------
+const cy=520,r26=30,r16=18,r52=60,r20=23,svg=document.getElementById('sch');
+function rad(x){if(x<200)return r26;if(x<240)return r26+(r16-r26)*(x-200)/40;if(x<275)return r16;if(x<470)return r16+(r26-r16)*(x-275)/195;if(x<480)return r26;return r52;}
+svg.innerHTML=`<defs><marker id="m" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 Z" fill="#0B1F33"/></marker></defs>
+<path d="M40 ${cy-r26} L200 ${cy-r26} L240 ${cy-r16} L275 ${cy-r16} L470 ${cy-r26} L480 ${cy-r26} L480 ${cy-r52} L960 ${cy-r52} Q1050 ${cy-r52} 1050 ${cy-140} L1050 ${cy-150} L1110 ${cy-150} L1110 ${cy-140} Q1110 ${cy+r52} 960 ${cy+r52} L480 ${cy+r52} L480 ${cy+r26} L470 ${cy+r26} L275 ${cy+r16} L240 ${cy+r16} L200 ${cy+r26} L40 ${cy+r26} Z" fill="var(--water)"/>
+<path d="M1058 ${cy-150} L1046 150 L1114 150 L1102 ${cy-150} Z" fill="var(--water)"/>
+<g id="pts"></g>
+<path d="M40 ${cy-r26} L200 ${cy-r26} L240 ${cy-r16} L275 ${cy-r16} L470 ${cy-r26} L480 ${cy-r26} L480 ${cy-r52} L960 ${cy-r52} Q1050 ${cy-r52} 1050 ${cy-140} L1050 ${cy-150}" stroke="var(--pvc)" stroke-width="9" fill="none" stroke-linejoin="round"/>
+<path d="M40 ${cy+r26} L200 ${cy+r26} L240 ${cy+r16} L275 ${cy+r16} L470 ${cy+r26} L480 ${cy+r26} L480 ${cy+r52} L960 ${cy+r52} Q1110 ${cy+r52} 1110 ${cy-140} L1110 ${cy-150}" stroke="var(--pvc)" stroke-width="9" fill="none" stroke-linejoin="round"/>
+<path d="M1058 ${cy-150} L1046 150 M1102 ${cy-150} L1114 150" stroke="#0B1F33" stroke-width="3" opacity=".55"/>
+<rect x="1036" y="${cy-170}" width="88" height="26" rx="5" fill="var(--pvc)"/><rect x="1032" y="124" width="96" height="28" rx="5" fill="var(--pvc)"/>
+${Array.from({length:22},(_,i)=>{const y=cy-178-i*8.8;return`<line x1="1056" x2="${i%5?1064:1072}" y1="${y}" y2="${y}" stroke="#0B1F33" stroke-width="2" opacity=".6"/>`+(i%5?'':`<text x="1030" y="${y+6}" font-size="16" text-anchor="end" fill="#3F4B5B">${i}</text>`)}).join('')}
+<g id="flo"><path d="M1064 0 L1096 0 L1080 30 Z" fill="var(--hi)"/><rect x="1062" y="-8" width="36" height="9" rx="2" fill="var(--hi)"/></g>
+<path d="M1080 124 L1080 70" stroke="var(--pvc)" stroke-width="22" stroke-linecap="round"/>
+<rect x="694" y="${cy-r52}" width="9" height="${r52-r20}" fill="#0B1F33"/><rect x="694" y="${cy+r20}" width="9" height="${r52-r20}" fill="#0B1F33"/>
+<rect x="70" y="${cy-r26-34}" width="10" height="26" fill="var(--pvc)"/><ellipse cx="75" cy="${cy-r26-40}" rx="22" ry="7" fill="var(--hi)"/>
+${[['A',130,cy-r26],['B',258,cy-r16],['C',455,cy-r26-2],['D',540,cy-r52],['E',640,cy-r52],['F',735,cy-r52],['G',890,cy-r52]].map(([l,x,y])=>`<line x1="${x}" y1="${y}" x2="${x}" y2="${y-26}" stroke="var(--pvc)" stroke-width="7"/><circle cx="${x}" cy="${y-48}" r="19" fill="var(--acc)"/><text x="${x}" y="${y-41}" font-size="21" font-weight="700" text-anchor="middle" fill="#fff">${l}</text>`).join('')}
+${[['H',1110,cy-135],['I',1124,138]].map(([l,x,y])=>`<line x1="${x}" y1="${y}" x2="${x+26}" y2="${y}" stroke="var(--pvc)" stroke-width="7"/><circle cx="${x+48}" cy="${y}" r="19" fill="var(--acc)"/><text x="${x+48}" y="${y+7}" font-size="21" font-weight="700" text-anchor="middle" fill="#fff">${l}</text>`).join('')}
+${[[300,'Venturi'],[500,'Expansión'],[700,'Placa orificio'],[1050,'Codo 90°']].map(([x,t])=>`<text x="${x}" y="${cy+132}" font-size="24" font-weight="700" text-anchor="middle" fill="#0B1F33">${t}</text>`).join('')}
+<text x="1180" y="330" font-size="24" font-weight="700" fill="#0B1F33">Rotámetro</text>
+<text x="160" y="${cy+66}" font-size="19" text-anchor="middle" fill="#3F4B5B">Ø 26 mm</text><text x="258" y="${cy+66}" font-size="19" text-anchor="middle" fill="#3F4B5B">Ø 16 mm</text>
+<text x="760" y="${cy+88}" font-size="19" text-anchor="middle" fill="#3F4B5B">Ø 20 mm</text><text x="910" y="${cy+88}" font-size="19" text-anchor="middle" fill="#3F4B5B">Ø 51,9 mm</text>`;
+const pts=document.getElementById('pts'),flo=document.getElementById('flo');
+const P=[];for(let i=0;i<70;i++){const c=document.createElementNS('http://www.w3.org/2000/svg','circle');c.setAttribute('r',4.5);c.setAttribute('fill','var(--acc)');c.setAttribute('opacity','.75');pts.appendChild(c);P.push({c,x:40+Math.random()*1000,o:Math.random()*1.4-.7,up:false,y:0})}
+// ---------- panel de piezómetros ----------
+const man=document.getElementById('man');const X0=120,DX=120,Y0=395,SC=0.9; // 1 mm agua = 0.9 px
+man.innerHTML=`<rect x="40" y="10" width="1220" height="410" rx="10" fill="#fff" stroke="#D5DCE6" stroke-width="2"/>`+
+Array.from({length:9},(_,i)=>{let s='';return s}).join('')+
+[0,100,200,300,400].map(v=>`<line x1="80" x2="1180" y1="${Y0-v*SC}" y2="${Y0-v*SC}" stroke="#E3E8EF" stroke-width="2"/><text x="72" y="${Y0-v*SC+6}" font-size="18" text-anchor="end" fill="#3F4B5B">${v}</text>`).join('')+
+`<text x="1250" y="30" font-size="18" text-anchor="end" fill="#3F4B5B">mm de agua</text>`+
+K.map((k,i)=>`<rect x="${X0+i*DX-12}" y="${Y0-400*SC}" width="24" height="${400*SC}" rx="6" fill="#F4F7FA" stroke="#9AA7B6" stroke-width="2"/><rect id="w${k}" x="${X0+i*DX-10}" width="20" rx="4" fill="var(--wat2)"/><text x="${X0+i*DX}" y="${Y0+26}" font-size="20" font-weight="800" text-anchor="middle" fill="#0B1F33">${k}</text><text id="v${k}" x="${X0+i*DX}" font-size="17" font-weight="700" text-anchor="middle" fill="#0B1F33"></text>`).join('')+
+`<g id="brV"></g><g id="brO"></g>`;
+function bracket(id,i1,i2,h1,h2,col,lab){const x1=X0+i1*DX,x2=X0+i2*DX,y1=Y0-h1*SC,y2=Y0-h2*SC,xm=(x1+x2)/2;
+ document.getElementById(id).innerHTML=`<line x1="${x1+16}" x2="${x2+28}" y1="${y1}" y2="${y1}" stroke="${col}" stroke-width="2.5" stroke-dasharray="6 5"/><line x1="${x2+24}" x2="${x2+24}" y1="${y1}" y2="${y2}" stroke="${col}" stroke-width="3" marker-start="url(#none)"/><text x="${x2+32}" y="${(y1+y2)/2+6}" font-size="18" font-weight="800" fill="${col}">${lab}</text>`;}
+// ---------- controles ----------
+const q=document.getElementById('q'),qo=document.getElementById('qo');
+const toQ=v=>Qmin+(Qmax-Qmin)*v/1000,toV=Q=>(Q-Qmin)/(Qmax-Qmin)*1000;
+document.getElementById('ticks').innerHTML=runs.map((r,i)=>`<button style="left:${toV(r.Q)/10}%" data-v="${toV(r.Q)}">${i+1}</button>`).join('');
+document.getElementById('ticks').onclick=e=>{const v=e.target.dataset.v;if(v!=null){stopSweep();q.value=v;upd()}};
+let S;
+function upd(){S=state(toQ(+q.value));qo.textContent=f(S.Q*1000,3)+' L/s';
+ document.getElementById('tQ').textContent=f(S.Q*1000,3)+' L/s';document.getElementById('tT').textContent='5 L en '+f(S.t,2)+' s';
+ document.getElementById('tR').textContent=f(S.R,1);
+ document.getElementById('tCv').textContent=f(S.CdV,3);document.getElementById('tDv').innerHTML='h<sub>A</sub> − h<sub>B</sub> = '+f(S.h.A-S.h.B,0)+' mm';
+ document.getElementById('tCo').textContent=f(S.CdO,3);document.getElementById('tDo').innerHTML='h<sub>E</sub> − h<sub>F</sub> = '+f(S.h.E-S.h.F,0)+' mm';
+ const mx=Math.max(...Object.values(S.hL))*1000;
+ document.getElementById('bars').innerHTML=Object.entries(S.hL).map(([k,v])=>`<div><span>${k}</span><i style="width:${Math.max(1,v*1000/Math.max(mx,1)*100)}%"></i><em>${f(v*1000,1)}</em></div>`).join('');
+ K.forEach((k,i)=>{const h=S.h[k],w=document.getElementById('w'+k);w.setAttribute('y',Y0-h*SC);w.setAttribute('height',h*SC);const t=document.getElementById('v'+k);t.setAttribute('y',Y0-h*SC-10);t.textContent=f(h,0)});
+ bracket('brV',0,1,S.h.A,S.h.B,'var(--acc)','Δh Venturi');bracket('brO',4,5,S.h.E,S.h.F,'var(--hi)','Δh orificio');
+ flo.setAttribute('transform',`translate(0 ${cy-178-S.R*8.8-30})`);}
+q.oninput=()=>{stopSweep();upd()};
+// barrido con pausa de 2 s en cada corrida
+let sw=null,dir=-1,pause=0;const sb=document.getElementById('sweep');
+function stopSweep(){if(sw){sw=null;sb.setAttribute('aria-pressed','false');sb.textContent='▶ Barrido automático'}}
+sb.onclick=()=>{if(sw)return stopSweep();sw=1;sb.setAttribute('aria-pressed','true');sb.textContent='❚❚ Detener barrido'};
+const stops=runs.map(r=>toV(r.Q));
+// ---------- animación ----------
+let last=performance.now();
+function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;
+ if(sw){if(pause>0)pause-=dt;else{let v=+q.value+dir*160*dt;const hit=stops.find(s=>(dir<0?v<=s&&+q.value>s:v>=s&&+q.value<s));if(hit!=null){v=hit;pause=2}if(v<=0){v=0;dir=1}if(v>=1000){v=1000;dir=-1}q.value=v;upd()}}
+ const k=S.Q/Qmax*260;
+ P.forEach(p=>{if(!p.up){const r=rad(p.x);p.x+=k*dt*(r52*r52/(r*r))*0.35;if(p.x>1000){p.up=true;p.y=cy-150;p.x0=1060+Math.random()*40}
+   p.c.setAttribute('cx',p.x);p.c.setAttribute('cy',cy+p.o*rad(p.x))}else{p.y-=k*dt*0.55;p.c.setAttribute('cx',p.x0);p.c.setAttribute('cy',p.y);if(p.y<160){p.up=false;p.x=40;p.o=Math.random()*1.4-.7}}});
+ requestAnimationFrame(frame)}
+upd();requestAnimationFrame(frame);
+document.getElementById('fs').onclick=()=>{const d=document.documentElement;(document.fullscreenElement?document.exitFullscreen():(d.requestFullscreen||d.webkitRequestFullscreen||(()=>{})).call(d))};
+</script>
+</body>
+</html>
